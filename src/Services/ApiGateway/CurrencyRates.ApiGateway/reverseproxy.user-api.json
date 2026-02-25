@@ -1,0 +1,28 @@
+{
+  "ReverseProxy": {
+    "Routes": {
+      "user-auth-route": {
+        "ClusterId": "user-cluster",
+        "Match": {
+          "Path": "/api/auth/{**catch-all}"
+        }
+      },
+      "user-profile-route": {
+        "ClusterId": "user-cluster",
+        "AuthorizationPolicy": "default",
+        "Match": {
+          "Path": "/api/users/{**catch-all}"
+        }
+      }
+    },
+    "Clusters": {
+      "user-cluster": {
+        "Destinations": {
+          "destination1": {
+            "Address": "http://user-api:8080"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+@CurrencyRates.ApiGateway_HostAddress = http://localhost:5294
+
+GET {{CurrencyRates.ApiGateway_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

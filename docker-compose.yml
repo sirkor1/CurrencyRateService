@@ -1,0 +1,133 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: currencyrates-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: currencyrates
+    
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - currencyrates-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: currencyrates-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - currencyrates-network
+    restart: unless-stopped
+
+  migration:
+    build:
+      context: .
+      dockerfile: src/Services/Migration/CurrencyRates.Migration/Dockerfile
+    container_name: currencyrates-migration
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__DefaultConnection: "Host=postgres;Database=currencyrates;Username=postgres;Password=postgres"
+    networks:
+      - currencyrates-network
+
+  background-worker:
+    build:
+      context: .
+      dockerfile: src/Services/BackgroundWorker/CurrencyRates.BackgroundWorker/Dockerfile
+    container_name: currencyrates-worker
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migration:
+        condition: service_completed_successfully
+    environment:
+      ConnectionStrings__DefaultConnection: "Host=postgres;Database=currencyrates;Username=postgres;Password=postgres"
+    networks:
+      - currencyrates-network
+    restart: unless-stopped
+
+  user-api:
+    build:
+      context: .
+      dockerfile: src/Services/User/CurrencyRates.User.API/Dockerfile
+    container_name: currencyrates-user-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migration:
+        condition: service_completed_successfully
+      redis:
+        condition: service_started
+    environment:
+      ASPNETCORE_URLS: "http://+:8080"
+      ConnectionStrings__DefaultConnection: "Host=postgres;Database=currencyrates;Username=postgres;Password=postgres"
+      Jwt__Secret: "YourSuperSecretKeyForJwtTokenGeneration12345"
+      Jwt__Issuer: "CurrencyRatesAPI"
+      Jwt__Audience: "CurrencyRatesClient"
+      Jwt__ExpiryMinutes: "1440"
+      Redis__ConnectionString: "redis:6379"
+    ports:
+      - "8080:8080"
+    networks:
+      - currencyrates-network
+    restart: unless-stopped
+
+  finance-api:
+    build:
+      context: .
+      dockerfile: src/Services/Finance/CurrencyRates.Finance.API/Dockerfile
+    container_name: currencyrates-finance-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migration:
+        condition: service_completed_successfully
+    environment:
+      ASPNETCORE_URLS: "http://+:8080"
+      ConnectionStrings__DefaultConnection: "Host=postgres;Database=currencyrates;Username=postgres;Password=postgres"
+    ports:
+      - "8081:8080"
+    networks:
+      - currencyrates-network
+    restart: unless-stopped
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: src/Services/ApiGateway/CurrencyRates.ApiGateway/Dockerfile
+    container_name: currencyrates-gateway
+    depends_on:
+      - user-api
+      - finance-api
+      - redis
+    environment:
+      ASPNETCORE_URLS: "http://+:8080"
+      Jwt__Secret: "YourSuperSecretKeyForJwtTokenGeneration12345"
+      Jwt__Issuer: "CurrencyRatesAPI"
+      Jwt__Audience: "CurrencyRatesClient"
+      Redis__ConnectionString: "redis:6379"
+    ports:
+      - "5000:8080"
+    networks:
+      - currencyrates-network
+    restart: unless-stopped
+
+networks:
+  currencyrates-network:
+    driver: bridge
+
+volumes:
+  postgres-data:

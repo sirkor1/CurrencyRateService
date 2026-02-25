@@ -1,0 +1,28 @@
+{
+  "ReverseProxy": {
+    "Routes": {
+      "currencies-route": {
+        "ClusterId": "finance-cluster",
+        "Match": {
+          "Path": "/api/currencies/{**catch-all}"
+        }
+      },
+      "favorites-route": {
+        "ClusterId": "finance-cluster",
+        "AuthorizationPolicy": "default",
+        "Match": {
+          "Path": "/api/favorites/{**catch-all}"
+        }
+      }
+    },
+    "Clusters": {
+      "finance-cluster": {
+        "Destinations": {
+          "destination1": {
+            "Address": "http://finance-api:8080"
+          }
+        }
+      }
+    }
+  }
+}
